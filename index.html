@@ -49,7 +49,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
   background:var(--surface);border:1px solid var(--border);border-radius:12px;
   display:grid;grid-template-columns:120px 1fr 120px;overflow:hidden;min-height:120px;
 }
-.pair-card.mixed{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn);}
+.pair-card.mixed{border-color:var(--border);box-shadow:none;}
 .pair-img-box{background:#0a0c12;position:relative;display:flex;align-items:center;justify-content:center;}
 .pair-img-box img{width:100%;height:100%;object-fit:cover;}
 .pair-img-box.empty{font-size:11px;color:var(--text3);text-align:center;padding:10px;background:#141620;}
@@ -411,24 +411,37 @@ function generatePairCard(emp, pair, contextLocId) {
       : `<div class="pair-img-box empty" style="font-size:10px;color:var(--danger);">✓<br>ออกงาน<br><span style="color:var(--text3)">ไม่มีรูป</span></div>`;
   }
 
-  // เวลา + สถานที่ IN
-  const inLocId   = inLog  ? inLog.Location_ID  : null;
-  const outLocId  = outLog ? outLog.Location_ID : null;
+  const inLocId    = inLog  ? inLog.Location_ID  : null;
+  const outLocId   = outLog ? outLog.Location_ID : null;
   const inLocName  = inLocId  ? getLocName(inLocId)  : '—';
   const outLocName = outLocId ? getLocName(outLocId) : '—';
 
-  // แสดง loc tag ใน time slot เฉพาะเมื่อ mixed หรือเมื่อไม่มี context
+  // แสดง loc tag เฉพาะเมื่อ mixed หรือไม่มี context
   const showInLoc  = isMixed || !contextLocId || (inLocId  && inLocId  !== contextLocId);
   const showOutLoc = isMixed || !contextLocId || (outLocId && outLocId !== contextLocId);
 
-  // dup notes
-  const inDupNote  = inDups.length  ? inDups.map(d  => `ลงซ้ำ ${timeOnly(d.Date_Time)}`).join(', ')  : '';
-  const outDupNote = outDups.length ? outDups.map(d => `ลงซ้ำ ${timeOnly(d.Date_Time)}`).join(', ') : '';
+  // ── ข้อมูล Note ──
+  const inNote  = (inLog  && inLog.Note)  ? String(inLog.Note).trim()  : '';
+  const outNote = (outLog && outLog.Note) ? String(outLog.Note).trim() : '';
 
-  // header location label
+  // ── dup notes (5.1) — แสดงครบ: สถานที่ เวลา หมายเหตุ ──
+  function dupDetail(dups) {
+    if (!dups.length) return '';
+    return dups.map(d => {
+      const parts = [];
+      parts.push(timeOnly(d.Date_Time));
+      if (d.Location_ID) parts.push('📍' + getLocName(d.Location_ID));
+      if (d.Note && String(d.Note).trim()) parts.push('📝' + String(d.Note).trim());
+      return parts.join(' · ');
+    }).join('<br>');
+  }
+  const inDupDetail  = dupDetail(inDups);
+  const outDupDetail = dupDetail(outDups);
+
+  // ── header location label (5.3 — ลด emphasis mixed) ──
   let locLabel = '';
   if (isMixed) {
-    locLabel = `<span class="mixed-badge">⚠ ต่างสถานที่</span>`;
+    locLabel = `<span style="font-size:12px;color:#fbbf24;">🚗 ต่างสถานที่</span>`;
   } else {
     const displayLoc = (inLog || outLog)
       ? getLocName((inLog || outLog).Location_ID)
@@ -452,13 +465,15 @@ function generatePairCard(emp, pair, contextLocId) {
             <span class="lbl">🕒 เวลาเข้างาน</span>
             <span class="val" style="color:var(--accent2);">${inLog ? timeOnly(inLog.Date_Time) : '—'}</span>
             ${showInLoc && inLog ? `<span class="loc-tag${isMixed?' mixed-warn':''}">📍 ${inLocName}</span>` : ''}
-            ${inDupNote ? `<span class="dup-note">⚠ ${inDupNote}</span>` : ''}
+            ${inNote ? `<span style="font-size:11px;color:var(--text2);margin-top:2px;">📝 ${inNote}</span>` : ''}
+            ${inDupDetail ? `<span class="dup-note">⚠ ลงซ้ำ:<br>${inDupDetail}</span>` : ''}
           </div>
           <div class="time-stamp-item">
             <span class="lbl">🕒 เวลาออกงาน</span>
             <span class="val" style="color:var(--danger);">${outLog ? timeOnly(outLog.Date_Time) : '—'}</span>
             ${showOutLoc && outLog ? `<span class="loc-tag${isMixed?' mixed-warn':''}">📍 ${outLocName}</span>` : ''}
-            ${outDupNote ? `<span class="dup-note">⚠ ${outDupNote}</span>` : ''}
+            ${outNote ? `<span style="font-size:11px;color:var(--text2);margin-top:2px;">📝 ${outNote}</span>` : ''}
+            ${outDupDetail ? `<span class="dup-note">⚠ ลงซ้ำ:<br>${outDupDetail}</span>` : ''}
           </div>
         </div>
       </div>
@@ -547,9 +562,9 @@ function loadDailyReport() {
       generatePairCard(getEmp(empId), pair, null)
     ).join('');
     html += `
-      <div class="daily-location-block" style="border-color:var(--warn);">
-        <div class="daily-location-title" style="color:var(--warn);border-bottom-color:rgba(251,191,36,0.3);">
-          ⚠ เข้า-ออก ต่างสถานที่
+      <div class="daily-location-block">
+        <div class="daily-location-title" style="color:#fbbf24;">
+          🚗 เข้า-ออก ต่างสถานที่
           <span>${mixedPairs.length} รายการ</span>
         </div>
         <div class="pair-grid">${cardsHtml}</div>
@@ -745,31 +760,58 @@ function showToast(msg, type = '') {
 }
 
 // ─────────────────────────────────────────────────────────────
-// PASSWORD
+// PASSWORD — server-side check, session หมดอายุใน 10 นาที
 // ─────────────────────────────────────────────────────────────
-let correctPassword = null;
+const SESSION_TTL = 10 * 60 * 1000; // 10 นาที
+let sessionToken = null;
+
 async function checkPassword() {
-  const input   = document.getElementById('lockInput').value;
+  const input   = document.getElementById('lockInput').value.trim();
   const errorEl = document.getElementById('lockError');
-  if (!correctPassword) {
-    showToast('กำลังโหลด...', 'loading');
-    try {
-      const config = await gasGet({ action: 'getConfig' });
-      correctPassword = config.dashboard_password || '';
-    } catch(e) {
-      showToast('โหลดรหัสผ่านไม่สำเร็จ', 'error');
-      return;
+  if (!input) return;
+
+  const btn = document.querySelector('.lock-btn');
+  btn.disabled = true; btn.textContent = 'กำลังตรวจสอบ...';
+
+  try {
+    const url  = CONFIG.GAS_URL + '?' + new URLSearchParams({ action: 'verifyPassword', password: input });
+    const res  = await fetch(url);
+    const data = await res.json();
+    if (data.ok && data.data && data.data.token) {
+      sessionToken = data.data.token;
+      const session = { token: sessionToken, ts: Date.now() };
+      sessionStorage.setItem('dash_session', JSON.stringify(session));
+      document.getElementById('lockScreen').style.display = 'none';
+      init();
+    } else {
+      errorEl.style.display = 'block';
+      document.getElementById('lockInput').value = '';
+      setTimeout(() => errorEl.style.display = 'none', 2500);
     }
-  }
-  if (input === correctPassword) {
-    document.getElementById('lockScreen').style.display = 'none';
-    init();
-  } else {
-    errorEl.style.display = 'block';
-    document.getElementById('lockInput').value = '';
-    setTimeout(() => errorEl.style.display = 'none', 2500);
+  } catch(e) {
+    showToast('เชื่อมต่อไม่ได้: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ';
   }
 }
+
+function checkExistingSession() {
+  try {
+    const raw = sessionStorage.getItem('dash_session');
+    if (!raw) return false;
+    const session = JSON.parse(raw);
+    if (Date.now() - session.ts > SESSION_TTL) {
+      sessionStorage.removeItem('dash_session');
+      return false;
+    }
+    sessionToken = session.token;
+    document.getElementById('lockScreen').style.display = 'none';
+    init();
+    return true;
+  } catch(e) { return false; }
+}
+
+window.addEventListener('load', () => { checkExistingSession(); });
 </script>
 </body>
 </html>
